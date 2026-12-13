@@ -145,35 +145,60 @@ async function iniciarApp() {
         db = new DBConnector(config);
 
         let idPseudonimo = localStorage.getItem('id_pseudonimo');
+        console.log("ID en localStorage:", idPseudonimo);
+
         if (idPseudonimo) {
-            const usuario = await db.select('usuarios_pseudonimos', { id_pseudonimo: idPseudonimo });
-            if (!usuario || usuario.length === 0) {
+            console.log("Verificando si el usuario existe en la BD...");
+            try {
+                const usuario = await db.select('usuarios_pseudonimos', { id_pseudonimo: idPseudonimo });
+                console.log("Resultado de la consulta:", usuario);
+                
+                if (usuario && usuario.length > 0) {
+                    console.log("✓ Usuario verificado en BD:", idPseudonimo);
+                } else {
+                    console.warn("✗ ID en localStorage no encontrado en BD. Se limpiará y recreará.");
+                    localStorage.removeItem('id_pseudonimo');
+                    idPseudonimo = null;
+                }
+            } catch (err) {
+                console.error("Error al verificar usuario:", err);
+                // Si falla la verificación, asumimos que no existe y lo recreamos
                 localStorage.removeItem('id_pseudonimo');
                 idPseudonimo = null;
             }
         }
 
         if (!idPseudonimo) {
+            console.log("Creando nuevo usuario...");
             const fingerprint = navigator.userAgent + screen.width + screen.height;
             const hash = btoa(fingerprint).substring(0, 16);
             idPseudonimo = `user_${hash}`;
             localStorage.setItem('id_pseudonimo', idPseudonimo);
             
-            await db.insert('usuarios_pseudonimos', {
-                id_pseudonimo: idPseudonimo,
-                dispositivo_hash: btoa(fingerprint + Date.now()).substring(0, 64),
-                fecha_creacion: new Date().toISOString(),
-                nivel: 1,
-                puntos_totales: 0,
-                ultima_actividad: new Date().toISOString()
-            });
+            try {
+                await db.insert('usuarios_pseudonimos', {
+                    id_pseudonimo: idPseudonimo,
+                    dispositivo_hash: btoa(fingerprint + Date.now()).substring(0, 64),
+                    fecha_creacion: new Date().toISOString(),
+                    nivel: 1,
+                    puntos_totales: 0,
+                    ultima_actividad: new Date().toISOString()
+                });
+                console.log("✓ Usuario creado exitosamente en BD:", idPseudonimo);
+            } catch (err) {
+                console.error("Error al crear usuario:", err);
+                if (err.code === '23505') { // Código de violación de unicidad
+                    console.warn("El usuario ya existe. Continuando...");
+                } else {
+                    throw err;
+                }
+            }
         }
 
         initMapaPrincipal();
         await initReporteBache(config);
         await initReportePOI(config);
         
-        // Cargar datos después de inicializar mapas
         await cargarBachesEnMapa();
         await cargarPoisEnMapa();
 
@@ -187,7 +212,7 @@ async function iniciarApp() {
         document.getElementById('btn-cancelar-poi').onclick = () => cambiarVista('view-map');
         document.getElementById('btn-volver-mapa').onclick = () => cambiarVista('view-map');
         
-        console.log("Aplicación iniciada correctamente.");
+        console.log("✓ Aplicación iniciada correctamente.");
     } catch (err) {
         console.error("Error crítico al iniciar la app:", err);
         mostrarToast("Error al cargar. Revisa la consola (F12).", "error");
