@@ -125,11 +125,29 @@ async function cargarPoisPerfil() {
     if (!contenedor) return;
     contenedor.innerHTML = '<p class="no-data">Cargando...</p>';
 
+    const idUsuario = localStorage.getItem('id_pseudonimo');
+    console.log("=== PERFIL POIS: Filtrando por usuario ===", idUsuario);
+
     try {
-        const { data: pois } = await db.client.from('pois').select('*').eq('activo', true).order('fecha_registro', { ascending: false }).limit(10);
+        // Filtrar POIs solo del usuario actual
+        const { data: pois, error } = await db.client
+            .from('pois')
+            .select('*')
+            .eq('id_pseudonimo', idUsuario)
+            .eq('activo', true)
+            .order('fecha_registro', { ascending: false })
+            .limit(10);
         
+        console.log("=== PERFIL POIS: POIs encontrados ===", pois?.length || 0, pois);
+        
+        if (error) {
+            console.error('Error consulta POIs:', error);
+            contenedor.innerHTML = `<p class="no-data">Error: ${error.message}</p>`;
+            return;
+        }
+
         if (!pois || pois.length === 0) {
-            contenedor.innerHTML = '<p class="no-data">Aún no hay POIs registrados</p>';
+            contenedor.innerHTML = '<p class="no-data">Aún no has registrado POIs</p>';
             return;
         }
 
@@ -154,6 +172,7 @@ async function cargarPoisPerfil() {
             btn.onclick = () => window.centrarMapaEn(parseFloat(btn.dataset.lat), parseFloat(btn.dataset.lon), 17);
         });
     } catch (err) {
+        console.error('Error al cargar POIs:', err);
         contenedor.innerHTML = `<p class="no-data">Error al cargar POIs</p>`;
     }
 }

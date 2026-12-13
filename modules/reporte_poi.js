@@ -32,6 +32,9 @@ async function initReportePOI(config) {
         const categoria = document.getElementById('poi-categoria').value;
         const subcategoria = document.getElementById('poi-subcategoria').value || null;
         const radio = parseInt(document.getElementById('poi-radio').value);
+        const idUsuario = localStorage.getItem('id_pseudonimo');
+
+        console.log("=== REPORTE POI: ID de usuario ===", idUsuario);
 
         try {
             const poi = await db.insert('pois', {
@@ -40,10 +43,12 @@ async function initReportePOI(config) {
                 subcategoria: subcategoria,
                 ubicacion: `SRID=4326;POINT(${lon} ${lat})`,
                 radio_influencia_m: radio,
-                activo: true
+                activo: true,
+                id_pseudonimo: idUsuario // Agregar el ID del usuario
             });
 
-            const idUsuario = localStorage.getItem('id_pseudonimo');
+            console.log("=== REPORTE POI: POI creado ===", poi);
+
             const usuario = (await db.select('usuarios_pseudonimos', { id_pseudonimo: idUsuario }))[0];
             await db.update('usuarios_pseudonimos', { id_pseudonimo: idUsuario }, {
                 puntos_totales: (usuario.puntos_totales || 0) + 15,
@@ -52,7 +57,6 @@ async function initReportePOI(config) {
 
             await verificarEmblemas(idUsuario);
             
-            // Agregar el POI al mapa principal con su radio de influencia
             if (typeof agregarPoiAlMapa === 'function') {
                 agregarPoiAlMapa(poi);
             }
