@@ -19,28 +19,118 @@ const coloresPOI = {
 window.parsearGeometria = function(geomStr) {
     if (!geomStr) return null;
     
-    // Formato EWKT: SRID=4326;POINT(lon lat)
+    console.log("parsearGeometria input:", geomStr);
+    
+    // 1. Formato EWKT: SRID=4326;POINT(lon lat)
     let match = geomStr.match(/SRID=\d+;POINT\(\s*([-\d.]+)\s+([-\d.]+)\s*\)/i);
     if (match) {
-        return [parseFloat(match[2]), parseFloat(match[1])];
+        const lon = parseFloat(match[1]);
+        const lat = parseFloat(match[2]);
+        console.log("Parseado EWKT:", [lat, lon]);
+        return [lat, lon];
     }
     
-    // Formato WKT simple: POINT(lon lat)
+    // 2. Formato WKT simple: POINT(lon lat)
     match = geomStr.match(/POINT\(\s*([-\d.]+)\s+([-\d.]+)\s*\)/i);
     if (match) {
-        return [parseFloat(match[2]), parseFloat(match[1])];
+        const lon = parseFloat(match[1]);
+        const lat = parseFloat(match[2]);
+        console.log("Parseado WKT:", [lat, lon]);
+        return [lat, lon];
     }
     
-    // Formato JSON de PostGIS
+    // 3. Formato JSON de PostGIS: {"type":"Point","coordinates":[lon,lat]}
     try {
         const json = JSON.parse(geomStr);
         if (json.type === 'Point' && json.coordinates && json.coordinates.length >= 2) {
-            return [json.coordinates[1], json.coordinates[0]];
+            const lon = json.coordinates[0];
+            const lat = json.coordinates[1];
+            console.log("Parseado JSON:", [lat, lon]);
+            return [lat, lon];
         }
     } catch (e) {}
     
+    // 4. Formato WKB Hexadecimal (el que está fallando)
+    // Ejemplo: 0101000020E6100000010000ABA6D158C0D2A9640D80753340
+    if (typeof geomStr === 'string' && geomStr.match(/^[0-9A-Fa-f]+$/)) {
+        try {
+            return parsearWKB(geomStr);
+        } catch (e) {
+            console.error("Error al parsear WKB:", e);
+        }
+    }
+    
+    console.error("No se pudo parsear la geometría:", geomStr);
     return null;
 };
+
+// Función auxiliar para decodificar WKB hexadecimal
+function parsearWKB(wkbHex) {
+    // Convertir hex a bytes
+    const bytes = new Uint8Array(wkbHex.length / 2);
+    for (let i = 0; i < wkbHex.length; i += 2) {
+        bytes[i / 2] = parseInt(wkbHex.substr(i, 2), 16);
+    }
+    
+    let offset = 0;
+    
+    // Byte 0: endianness (01 = little endian, 00 = big endian)
+    const littleEndian = bytes[offset] === 1;
+    offset += 1;
+    
+    // Bytes 1-4: geometry type
+    const geomType = littleEndian 
+        ? readUInt32LE(bytes, offset) 
+        : readUInt32BE(bytes, offset);
+    offset += 4;
+    
+    // Si tiene SRID (bit 31 set), leer 4 bytes más
+    const hasSRID = (geomType & 0x20000000) !== 0;
+    const baseType = geomType & 0x0FFFFFFF;
+    
+    if (hasSRID) {
+        offset += 4; // Saltar SRID
+    }
+    
+    // Solo manejamos Point (tipo 1)
+    if (baseType !== 1) {
+        throw new Error(`Tipo de geometría no soportado: ${baseType}`);
+    }
+    
+    // Leer coordenadas (2 doubles de 8 bytes cada uno)
+    const lon = littleEndian 
+        ? readDoubleLE(bytes, offset) 
+        : readDoubleBE(bytes, offset);
+    offset += 8;
+    
+    const lat = littleEndian 
+        ? readDoubleLE(bytes, offset) 
+        : readDoubleBE(bytes, offset);
+    
+    console.log("Parseado WKB:", [lat, lon]);
+    return [lat, lon];
+}
+
+// Lectores de bytes
+function readUInt32LE(bytes, offset) {
+    return (bytes[offset] | (bytes[offset + 1] << 8) | 
+            (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24)) >>> 0;
+}
+
+function readUInt32BE(bytes, offset) {
+    return ((bytes[offset] << 24) | (bytes[offset + 1] << 16) | 
+            (bytes[offset + 2] << 8) | bytes[offset + 3]) >>> 0;
+}
+
+function readDoubleLE(bytes, offset) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset + offset, 8);
+    return view.getFloat64(0, true); // true = little endian
+}
+
+function readDoubleBE(bytes, offset) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset + offset, 8);
+    return view.getFloat64(0, false); // false = big endian
+}
 
 window.cambiarVista = function(viewId) {
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
