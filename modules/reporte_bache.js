@@ -49,15 +49,37 @@ async function initReporteBache(config) {
                 estado: fotoPath ? 'validado' : 'pendiente'
             });
 
-            const puntos = config.gamificacion.puntos_por_reporte + (fotoPath ? config.gamificacion.puntos_por_foto : 0);
-            await db.update('usuarios_pseudonimos', { id_pseudonimo: idUsuario }, { 
-                puntos_totales: supabase.rpc('incrementar_puntos', { cantidad: puntos }) // O manejo directo si RPC no existe
+            const bachesCercanos = await db.rpc('encontrar_bache_cercano', { 
+                lon_param: lon, 
+                lat_param: lat, 
+                dist_metros: 50 
             });
+
+            let idBache;
+            if (bachesCercanos && bachesCercanos.length > 0) {
+                idBache = bachesCercanos[0].id_bache;
+                await db.insert('votos_cantidad_baches', {
+                    id_bache: idBache,
+                    id_reporte: reporte.id_reporte,
+                    cantidad_declarada: cantidad
+                });
+            } else {
+                const nuevoBache = await db.insert('baches_consolidados', {
+                    ubicacion: `POINT(${lon} ${lat})`,
+                    cantidad_baches: cantidad,
+                    fuente_predominante: 'Ciudadano',
+                    estado: 'abierto',
+                    fecha_primer_reporte: new Date().toISOString()
+                });
+                idBache = nuevoBache.id_bache;
+            }
+
+            const usuario = (await db.select('usuarios_pseudonimos', { id_pseudonimo: idUsuario }))[0];
+            const puntos = config.gamificacion.puntos_por_reporte + (fotoPath ? config.gamificacion.puntos_por_foto : 0);
             
-            // Fallback de actualización directa si no hay RPC
-            const usuario = await db.select('usuarios_pseudonimos', { id_pseudonimo: idUsuario });
             await db.update('usuarios_pseudonimos', { id_pseudonimo: idUsuario }, {
-                puntos_totales: (usuario[0]?.puntos_totales || 0) + puntos
+                puntos_totales: (usuario.puntos_totales || 0) + puntos,
+                ultima_actividad: new Date().toISOString()
             });
 
             await verificarEmblemas(idUsuario);

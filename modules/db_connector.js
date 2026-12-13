@@ -10,7 +10,7 @@ class DBConnector {
         }
         const { data, error } = await query;
         if (error) throw error;
-        return data;
+        return data || [];
     }
 
     async insert(tabla, datos) {
@@ -25,6 +25,12 @@ class DBConnector {
             query = query.eq(key, value);
         }
         const { data, error } = await query.select();
+        if (error) throw error;
+        return data;
+    }
+
+    async rpc(nombreFuncion, parametros = {}) {
+        const { data, error } = await this.client.rpc(nombreFuncion, parametros);
         if (error) throw error;
         return data;
     }

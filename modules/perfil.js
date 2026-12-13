@@ -8,10 +8,7 @@ async function cargarPerfil() {
     document.getElementById('user-nivel').textContent = Math.floor((usuario?.puntos_totales || 0) / 100) + 1;
 
     const reportes = await db.select('reportes_ciudadanos', { id_pseudonimo: idUsuario });
-    const pois = await db.select('pois', { id_pseudonimo: idUsuario });
-    
     document.getElementById('stat-reportes').textContent = reportes.length;
-    document.getElementById('stat-pois').textContent = pois.length;
 
     const logros = await db.select('logros_gamificacion', { id_pseudonimo: idUsuario });
     const emblemasObtenidos = logros.map(l => l.emblema);
@@ -30,7 +27,6 @@ async function cargarPerfil() {
 async function verificarEmblemas(idUsuario) {
     const reportes = await db.select('reportes_ciudadanos', { id_pseudonimo: idUsuario });
     const validados = await db.select('reportes_ciudadanos', { id_pseudonimo: idUsuario, estado: 'validado' });
-    const pois = await db.select('pois', { id_pseudonimo: idUsuario });
     const logrosExistentes = await db.select('logros_gamificacion', { id_pseudonimo: idUsuario });
     const emblemasActuales = logrosExistentes.map(l => l.emblema);
 
@@ -38,7 +34,9 @@ async function verificarEmblemas(idUsuario) {
     if (reportes.length >= 1 && !emblemasActuales.includes("Primer Reporte")) nuevosEmblemas.push("Primer Reporte");
     if (reportes.length >= 10 && !emblemasActuales.includes("Cazador de Baches")) nuevosEmblemas.push("Cazador de Baches");
     if (validados.length >= 5 && !emblemasActuales.includes("Guardián Vial")) nuevosEmblemas.push("Guardián Vial");
-    if (pois.length >= 3 && !emblemasActuales.includes("Topógrafo Urbano")) nuevosEmblemas.push("Topógrafo Urbano");
+    
+    // Nota: La tabla 'pois' no contiene id_pseudonimo en el esquema proporcionado. 
+    // Se omite la validación de "Topógrafo Urbano" por usuario específico para mantener la integridad del esquema.
 
     for (const emblema of nuevosEmblemas) {
         await db.insert('logros_gamificacion', {
@@ -52,7 +50,7 @@ async function verificarEmblemas(idUsuario) {
     if (nuevosEmblemas.length > 0) {
         const usuario = (await db.select('usuarios_pseudonimos', { id_pseudonimo: idUsuario }))[0];
         await db.update('usuarios_pseudonimos', { id_pseudonimo: idUsuario }, {
-            puntos_totales: usuario.puntos_totales + (nuevosEmblemas.length * 50)
+            puntos_totales: (usuario.puntos_totales || 0) + (nuevosEmblemas.length * 50)
         });
         mostrarToast(`¡Nuevas insignias desbloqueadas! +${nuevosEmblemas.length * 50} pts`);
     }

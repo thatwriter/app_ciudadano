@@ -42,12 +42,13 @@ async function initReportePOI(config) {
                 ubicacion: `POINT(${lon} ${lat})`,
                 radio_influencia_m: radio,
                 activo: true,
-                fecha_registro: new Date().toISOString(),
-                id_pseudonimo: idUsuario
+                fecha_registro: new Date().toISOString()
             });
 
+            const usuario = (await db.select('usuarios_pseudonimos', { id_pseudonimo: idUsuario }))[0];
             await db.update('usuarios_pseudonimos', { id_pseudonimo: idUsuario }, {
-                puntos_totales: (await db.select('usuarios_pseudonimos', { id_pseudonimo: idUsuario }))[0].puntos_totales + 15
+                puntos_totales: (usuario.puntos_totales || 0) + 15,
+                ultima_actividad: new Date().toISOString()
             });
 
             await verificarEmblemas(idUsuario);

@@ -2,10 +2,15 @@
 
 ## Despliegue
 1. Configura las credenciales en `config.json` con tu URL y clave anónima de Supabase.
-2. Asegúrate de tener las tablas `usuarios_pseudonimos`, `reportes_ciudadanos`, `pois`, `baches_consolidados` y `logros_gamificacion` creadas en Supabase.
-3. Crea un bucket de almacenamiento en Supabase llamado `evidencias` con políticas de acceso público de escritura.
-4. Despliega los archivos en cualquier hosting estático (Netlify, Vercel, GitHub Pages) o ejecuta localmente:
-   ```bash
-   npx serve .
-   # o
-   python -m http.server 8080
+2. Asegúrate de tener la extensión PostGIS habilitada en tu proyecto de Supabase (`create extension postgis;`).
+3. Crea la función RPC en Supabase para la búsqueda espacial de baches cercanos:
+   ```sql
+   create or replace function encontrar_bache_cercano(lon_param float, lat_param float, dist_metros float)
+   returns table (id_bache uuid, ubicacion geometry) as $$
+   begin
+     return query
+     select b.id_bache, b.ubicacion
+     from public.baches_consolidados b
+     where ST_DWithin(b.ubicacion::geometry, ST_MakePoint(lon_param, lat_param)::geography, dist_metros);
+   end;
+   $$ language plpgsql;

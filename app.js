@@ -19,7 +19,8 @@ async function iniciarApp() {
             dispositivo_hash: btoa(fingerprint + Date.now()),
             fecha_creacion: new Date().toISOString(),
             nivel: 1,
-            puntos_totales: 0
+            puntos_totales: 0,
+            ultima_actividad: new Date().toISOString()
         });
     }
 
