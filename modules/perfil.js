@@ -1,3 +1,27 @@
+// Descripción de cada emblema según los criterios del proyecto
+const descripcionesEmblemas = {
+    "Primer Reporte": {
+        descripcion: "Reporta tu primer bache o POI",
+        criterio: "1 reporte",
+        icono: "🎯"
+    },
+    "Cazador de Baches": {
+        descripcion: "Demuestra compromiso vial con múltiples reportes",
+        criterio: "10+ reportes",
+        icono: "🔍"
+    },
+    "Guardián Vial": {
+        descripcion: "Tus reportes con foto han sido validados por la comunidad",
+        criterio: "5+ reportes validados",
+        icono: "🛡️"
+    },
+    "Topógrafo Urbano": {
+        descripcion: "Mapea puntos de interés críticos para tu comunidad",
+        criterio: "3+ POIs registrados",
+        icono: "🗺️"
+    }
+};
+
 async function cargarPerfil() {
     const idUsuario = localStorage.getItem('id_pseudonimo');
     if (!idUsuario) {
@@ -24,15 +48,21 @@ async function cargarPerfil() {
         const grid = document.getElementById('emblemas-grid');
         grid.innerHTML = '';
 
-        const emblemasDisponibles = ["Primer Reporte", "Cazador de Baches", "Guardián Vial", "Topógrafo Urbano"];
-        emblemasDisponibles.forEach(emb => {
+        Object.keys(descripcionesEmblemas).forEach(nombreEmblema => {
+            const info = descripcionesEmblemas[nombreEmblema];
+            const obtenido = emblemasObtenidos.includes(nombreEmblema);
+            
             const div = document.createElement('div');
-            div.className = `emblema ${emblemasObtenidos.includes(emb) ? 'obtenido' : ''}`;
-            div.textContent = emb;
+            div.className = `emblema ${obtenido ? 'obtenido' : ''}`;
+            div.innerHTML = `
+                <div class="emblema-icono">${info.icono}</div>
+                <div class="emblema-nombre">${nombreEmblema}</div>
+                <div class="emblema-criterio">${info.criterio}</div>
+                <div class="emblema-descripcion">${info.descripcion}</div>
+            `;
             grid.appendChild(div);
         });
 
-        // Cargar baches reportados con fecha estimada
         await cargarBachesReportados(reportes);
     } catch (err) {
         console.error('Error al cargar perfil:', err);
@@ -53,7 +83,6 @@ async function cargarBachesReportados(reportes) {
         const div = document.createElement('div');
         div.className = 'bache-item';
 
-        // Buscar bache consolidado asociado
         const votos = await db.select('votos_cantidad_baches', { id_reporte: reporte.id_reporte });
         let fechaEstimada = 'Pendiente de evaluación';
         let semaforo = 'pendiente';
@@ -64,15 +93,9 @@ async function cargarBachesReportados(reportes) {
             
             if (ipuResult) {
                 semaforo = ipuResult.semaforo.toLowerCase();
-                const fechaReporte = new Date(reporte.fecha_reporte);
-                
-                if (semaforo === 'rojo') {
-                    fechaEstimada = '1-3 días';
-                } else if (semaforo === 'amarillo') {
-                    fechaEstimada = '7-15 días';
-                } else if (semaforo === 'verde') {
-                    fechaEstimada = '30+ días';
-                }
+                if (semaforo === 'rojo') fechaEstimada = '1-3 días';
+                else if (semaforo === 'amarillo') fechaEstimada = '7-15 días';
+                else if (semaforo === 'verde') fechaEstimada = '30+ días';
             }
         }
 

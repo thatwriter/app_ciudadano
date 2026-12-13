@@ -34,8 +34,7 @@ async function initReportePOI(config) {
         const radio = parseInt(document.getElementById('poi-radio').value);
 
         try {
-            // La tabla 'pois' NO tiene id_pseudonimo según el esquema
-            await db.insert('pois', {
+            const poi = await db.insert('pois', {
                 nombre: nombre,
                 categoria: categoria,
                 subcategoria: subcategoria,
@@ -52,6 +51,12 @@ async function initReportePOI(config) {
             });
 
             await verificarEmblemas(idUsuario);
+            
+            // Agregar el POI al mapa principal con su radio de influencia
+            if (typeof agregarPoiAlMapa === 'function') {
+                agregarPoiAlMapa(poi);
+            }
+            
             mostrarToast('¡POI registrado! Ganaste 15 puntos');
             cambiarVista('view-map');
             document.getElementById('form-poi').reset();
