@@ -49,13 +49,17 @@ async function iniciarApp() {
         // 2. CREAR USUARIO SI NO EXISTE O FALLÓ ANTERIORMENTE
         if (!idPseudonimo) {
             const fingerprint = navigator.userAgent + screen.width + screen.height;
+            // Hash corto y seguro para el ID (21 caracteres en total)
             const hash = btoa(fingerprint).substring(0, 16);
             idPseudonimo = `user_${hash}`;
             localStorage.setItem('id_pseudonimo', idPseudonimo);
             
+            // Hash acortado a 64 caracteres para respetar el límite VARCHAR(128) de la BD
+            const dispositivoHashSeguro = btoa(fingerprint + Date.now()).substring(0, 64);
+            
             await db.insert('usuarios_pseudonimos', {
                 id_pseudonimo: idPseudonimo,
-                dispositivo_hash: btoa(fingerprint + Date.now()),
+                dispositivo_hash: dispositivoHashSeguro,
                 fecha_creacion: new Date().toISOString(),
                 nivel: 1,
                 puntos_totales: 0,
