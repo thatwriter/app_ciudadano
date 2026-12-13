@@ -1,4 +1,4 @@
-{
+const config = {
   "supabase_url": "https://uvbygfspbqzstumvinab.supabase.co",
   "supabase_anon_key": "sb_publishable_FvzUpKQgufJWC-2YMcPWpw_gXc7m2ss",
   "ciudad": "Naucalpan",
@@ -21,4 +21,4 @@
       "Topógrafo Urbano"
     ]
   }
-}
+};

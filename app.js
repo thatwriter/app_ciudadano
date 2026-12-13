@@ -1,42 +1,75 @@
 let db;
-let config;
 let mapaPrincipal, marcadorTemporal;
 
+// Funciones globales para que los módulos puedan usarlas
+window.cambiarVista = function(viewId) {
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.getElementById(viewId).classList.add('active');
+    
+    // Forzar redibujado de mapas Leaflet al cambiar de vista
+    setTimeout(() => {
+        if (viewId === 'view-reporte-bache' && typeof mapaBache !== 'undefined') mapaBache.invalidateSize();
+        if (viewId === 'view-reporte-poi' && typeof mapaPoi !== 'undefined') mapaPoi.invalidateSize();
+        if (viewId === 'view-map') mapaPrincipal.invalidateSize();
+    }, 100);
+};
+
+window.mostrarToast = function(mensaje, tipo = 'success') {
+    const toast = document.getElementById('toast');
+    toast.textContent = mensaje;
+    toast.style.background = tipo === 'error' ? 'var(--red)' : 'var(--dark)';
+    toast.classList.remove('hidden');
+    setTimeout(() => toast.classList.add('hidden'), 3000);
+};
+
 async function iniciarApp() {
-    const configResponse = await fetch('config.json');
-    config = await configResponse.json();
-    db = new DBConnector(config);
-
-    let idPseudonimo = localStorage.getItem('id_pseudonimo');
-    if (!idPseudonimo) {
-        const fingerprint = navigator.userAgent + screen.width + screen.height;
-        const hash = btoa(fingerprint).substring(0, 16);
-        idPseudonimo = `user_${hash}`;
-        localStorage.setItem('id_pseudonimo', idPseudonimo);
+    try {
+        console.log("Iniciando aplicación...");
         
-        await db.insert('usuarios_pseudonimos', {
-            id_pseudonimo: idPseudonimo,
-            dispositivo_hash: btoa(fingerprint + Date.now()),
-            fecha_creacion: new Date().toISOString(),
-            nivel: 1,
-            puntos_totales: 0,
-            ultima_actividad: new Date().toISOString()
-        });
+        if (typeof config === 'undefined' || typeof supabase === 'undefined') {
+            throw new Error("Falta config.js o la librería de Supabase no cargó.");
+        }
+
+        db = new DBConnector(config);
+
+        let idPseudonimo = localStorage.getItem('id_pseudonimo');
+        if (!idPseudonimo) {
+            const fingerprint = navigator.userAgent + screen.width + screen.height;
+            const hash = btoa(fingerprint).substring(0, 16);
+            idPseudonimo = `user_${hash}`;
+            localStorage.setItem('id_pseudonimo', idPseudonimo);
+            
+            await db.insert('usuarios_pseudonimos', {
+                id_pseudonimo: idPseudonimo,
+                dispositivo_hash: btoa(fingerprint + Date.now()),
+                fecha_creacion: new Date().toISOString(),
+                nivel: 1,
+                puntos_totales: 0,
+                ultima_actividad: new Date().toISOString()
+            });
+            console.log("Usuario creado:", idPseudonimo);
+        }
+
+        initMapaPrincipal();
+        await initReporteBache(config);
+        await initReportePOI(config);
+
+        // Asignación de eventos a los botones
+        document.getElementById('btn-reportar-bache').onclick = () => cambiarVista('view-reporte-bache');
+        document.getElementById('btn-registrar-poi').onclick = () => cambiarVista('view-reporte-poi');
+        document.getElementById('btn-mi-perfil').onclick = () => {
+            cargarPerfil();
+            cambiarVista('view-perfil');
+        };
+        document.getElementById('btn-cancelar-bache').onclick = () => cambiarVista('view-map');
+        document.getElementById('btn-cancelar-poi').onclick = () => cambiarVista('view-map');
+        document.getElementById('btn-volver-mapa').onclick = () => cambiarVista('view-map');
+        
+        console.log("Aplicación iniciada y botones vinculados correctamente.");
+    } catch (err) {
+        console.error("Error crítico al iniciar la app:", err);
+        mostrarToast("Error al cargar. Revisa la consola (F12).", "error");
     }
-
-    initMapaPrincipal();
-    await initReporteBache(config);
-    await initReportePOI(config);
-
-    document.getElementById('btn-reportar-bache').onclick = () => cambiarVista('view-reporte-bache');
-    document.getElementById('btn-registrar-poi').onclick = () => cambiarVista('view-reporte-poi');
-    document.getElementById('btn-mi-perfil').onclick = () => {
-        cargarPerfil();
-        cambiarVista('view-perfil');
-    };
-    document.getElementById('btn-cancelar-bache').onclick = () => cambiarVista('view-map');
-    document.getElementById('btn-cancelar-poi').onclick = () => cambiarVista('view-map');
-    document.getElementById('btn-volver-mapa').onclick = () => cambiarVista('view-map');
 }
 
 function initMapaPrincipal() {
@@ -47,23 +80,6 @@ function initMapaPrincipal() {
         if (marcadorTemporal) mapaPrincipal.removeLayer(marcadorTemporal);
         marcadorTemporal = L.marker(e.latlng).addTo(mapaPrincipal);
     });
-}
-
-function cambiarVista(viewId) {
-    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-    document.getElementById(viewId).classList.add('active');
-    
-    if (viewId === 'view-reporte-bache') setTimeout(() => mapaBache.invalidateSize(), 100);
-    if (viewId === 'view-reporte-poi') setTimeout(() => mapaPoi.invalidateSize(), 100);
-    if (viewId === 'view-map') setTimeout(() => mapaPrincipal.invalidateSize(), 100);
-}
-
-function mostrarToast(mensaje, tipo = 'success') {
-    const toast = document.getElementById('toast');
-    toast.textContent = mensaje;
-    toast.style.background = tipo === 'error' ? 'var(--red)' : 'var(--dark)';
-    toast.classList.remove('hidden');
-    setTimeout(() => toast.classList.add('hidden'), 3000);
 }
 
 window.onload = iniciarApp;
