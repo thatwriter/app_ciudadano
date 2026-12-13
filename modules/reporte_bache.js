@@ -40,12 +40,12 @@ async function initReporteBache(config) {
                 await db.subirFoto(file, fotoPath);
             }
 
+            // Formato EWKT para PostGIS
             const reporte = await db.insert('reportes_ciudadanos', {
                 id_pseudonimo: idUsuario,
-                ubicacion: `POINT(${lon} ${lat})`,
+                ubicacion: `SRID=4326;POINT(${lon} ${lat})`,
                 cantidad_baches_decl: cantidad,
                 foto_evidencia_path: fotoPath,
-                fecha_reporte: new Date().toISOString(),
                 estado: fotoPath ? 'validado' : 'pendiente'
             });
 
@@ -65,11 +65,10 @@ async function initReporteBache(config) {
                 });
             } else {
                 const nuevoBache = await db.insert('baches_consolidados', {
-                    ubicacion: `POINT(${lon} ${lat})`,
+                    ubicacion: `SRID=4326;POINT(${lon} ${lat})`,
                     cantidad_baches: cantidad,
                     fuente_predominante: 'Ciudadano',
-                    estado: 'abierto',
-                    fecha_primer_reporte: new Date().toISOString()
+                    estado: 'abierto'
                 });
                 idBache = nuevoBache.id_bache;
             }
@@ -88,8 +87,8 @@ async function initReporteBache(config) {
             document.getElementById('form-bache').reset();
             if (marcadorBache) mapaBache.removeLayer(marcadorBache);
         } catch (err) {
-            mostrarToast('Error al enviar el reporte', 'error');
-            console.error(err);
+            console.error('Error al enviar reporte:', err);
+            mostrarToast(`Error al enviar: ${err.message}`, 'error');
         }
     };
 }

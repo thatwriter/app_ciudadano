@@ -1,27 +1,93 @@
 async function cargarPerfil() {
     const idUsuario = localStorage.getItem('id_pseudonimo');
-    if (!idUsuario) return;
+    if (!idUsuario) {
+        document.getElementById('user-id').textContent = 'No identificado';
+        return;
+    }
 
-    const usuario = (await db.select('usuarios_pseudonimos', { id_pseudonimo: idUsuario }))[0];
-    document.getElementById('user-id').textContent = idUsuario;
-    document.getElementById('user-puntos').textContent = usuario?.puntos_totales || 0;
-    document.getElementById('user-nivel').textContent = Math.floor((usuario?.puntos_totales || 0) / 100) + 1;
+    try {
+        const usuario = (await db.select('usuarios_pseudonimos', { id_pseudonimo: idUsuario }))[0];
+        if (!usuario) {
+            document.getElementById('user-id').textContent = 'Error al cargar usuario';
+            return;
+        }
 
-    const reportes = await db.select('reportes_ciudadanos', { id_pseudonimo: idUsuario });
-    document.getElementById('stat-reportes').textContent = reportes.length;
+        document.getElementById('user-id').textContent = idUsuario;
+        document.getElementById('user-puntos').textContent = usuario.puntos_totales || 0;
+        document.getElementById('user-nivel').textContent = Math.floor((usuario.puntos_totales || 0) / 100) + 1;
 
-    const logros = await db.select('logros_gamificacion', { id_pseudonimo: idUsuario });
-    const emblemasObtenidos = logros.map(l => l.emblema);
-    const grid = document.getElementById('emblemas-grid');
-    grid.innerHTML = '';
+        const reportes = await db.select('reportes_ciudadanos', { id_pseudonimo: idUsuario });
+        document.getElementById('stat-reportes').textContent = reportes.length;
 
-    const emblemasDisponibles = ["Primer Reporte", "Cazador de Baches", "Guardián Vial", "Topógrafo Urbano"];
-    emblemasDisponibles.forEach(emb => {
+        const logros = await db.select('logros_gamificacion', { id_pseudonimo: idUsuario });
+        const emblemasObtenidos = logros.map(l => l.emblema);
+        const grid = document.getElementById('emblemas-grid');
+        grid.innerHTML = '';
+
+        const emblemasDisponibles = ["Primer Reporte", "Cazador de Baches", "Guardián Vial", "Topógrafo Urbano"];
+        emblemasDisponibles.forEach(emb => {
+            const div = document.createElement('div');
+            div.className = `emblema ${emblemasObtenidos.includes(emb) ? 'obtenido' : ''}`;
+            div.textContent = emb;
+            grid.appendChild(div);
+        });
+
+        // Cargar baches reportados con fecha estimada
+        await cargarBachesReportados(reportes);
+    } catch (err) {
+        console.error('Error al cargar perfil:', err);
+        document.getElementById('user-id').textContent = 'Error al cargar';
+    }
+}
+
+async function cargarBachesReportados(reportes) {
+    const contenedor = document.getElementById('baches-reportados');
+    contenedor.innerHTML = '';
+
+    if (reportes.length === 0) {
+        contenedor.innerHTML = '<p class="no-data">Aún no has reportado baches</p>';
+        return;
+    }
+
+    for (const reporte of reportes.slice(0, 10)) {
         const div = document.createElement('div');
-        div.className = `emblema ${emblemasObtenidos.includes(emb) ? 'obtenido' : ''}`;
-        div.textContent = emb;
-        grid.appendChild(div);
-    });
+        div.className = 'bache-item';
+
+        // Buscar bache consolidado asociado
+        const votos = await db.select('votos_cantidad_baches', { id_reporte: reporte.id_reporte });
+        let fechaEstimada = 'Pendiente de evaluación';
+        let semaforo = 'pendiente';
+
+        if (votos.length > 0) {
+            const idBache = votos[0].id_bache;
+            const ipuResult = (await db.select('ipu_resultados', { id_bache: idBache }))[0];
+            
+            if (ipuResult) {
+                semaforo = ipuResult.semaforo.toLowerCase();
+                const fechaReporte = new Date(reporte.fecha_reporte);
+                
+                if (semaforo === 'rojo') {
+                    fechaEstimada = '1-3 días';
+                } else if (semaforo === 'amarillo') {
+                    fechaEstimada = '7-15 días';
+                } else if (semaforo === 'verde') {
+                    fechaEstimada = '30+ días';
+                }
+            }
+        }
+
+        div.innerHTML = `
+            <div class="bache-info">
+                <span class="bache-fecha">${new Date(reporte.fecha_reporte).toLocaleDateString('es-MX')}</span>
+                <span class="bache-cantidad">${reporte.cantidad_baches_decl} bache(s)</span>
+            </div>
+            <div class="bache-estado">
+                <span class="semaforo ${semaforo}">${semaforo.toUpperCase()}</span>
+                <span class="fecha-estimada">Estimado: ${fechaEstimada}</span>
+            </div>
+        `;
+        contenedor.appendChild(div);
+    }
 }
 
 async function verificarEmblemas(idUsuario) {
@@ -34,9 +100,6 @@ async function verificarEmblemas(idUsuario) {
     if (reportes.length >= 1 && !emblemasActuales.includes("Primer Reporte")) nuevosEmblemas.push("Primer Reporte");
     if (reportes.length >= 10 && !emblemasActuales.includes("Cazador de Baches")) nuevosEmblemas.push("Cazador de Baches");
     if (validados.length >= 5 && !emblemasActuales.includes("Guardián Vial")) nuevosEmblemas.push("Guardián Vial");
-    
-    // Nota: La tabla 'pois' no contiene id_pseudonimo en el esquema proporcionado. 
-    // Se omite la validación de "Topógrafo Urbano" por usuario específico para mantener la integridad del esquema.
 
     for (const emblema of nuevosEmblemas) {
         await db.insert('logros_gamificacion', {

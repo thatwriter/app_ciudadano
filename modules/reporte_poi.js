@@ -32,19 +32,19 @@ async function initReportePOI(config) {
         const categoria = document.getElementById('poi-categoria').value;
         const subcategoria = document.getElementById('poi-subcategoria').value || null;
         const radio = parseInt(document.getElementById('poi-radio').value);
-        const idUsuario = localStorage.getItem('id_pseudonimo');
 
         try {
+            // La tabla 'pois' NO tiene id_pseudonimo según el esquema
             await db.insert('pois', {
                 nombre: nombre,
                 categoria: categoria,
                 subcategoria: subcategoria,
-                ubicacion: `POINT(${lon} ${lat})`,
+                ubicacion: `SRID=4326;POINT(${lon} ${lat})`,
                 radio_influencia_m: radio,
-                activo: true,
-                fecha_registro: new Date().toISOString()
+                activo: true
             });
 
+            const idUsuario = localStorage.getItem('id_pseudonimo');
             const usuario = (await db.select('usuarios_pseudonimos', { id_pseudonimo: idUsuario }))[0];
             await db.update('usuarios_pseudonimos', { id_pseudonimo: idUsuario }, {
                 puntos_totales: (usuario.puntos_totales || 0) + 15,
@@ -57,8 +57,8 @@ async function initReportePOI(config) {
             document.getElementById('form-poi').reset();
             if (marcadorPoi) mapaPoi.removeLayer(marcadorPoi);
         } catch (err) {
-            mostrarToast('Error al registrar el POI', 'error');
-            console.error(err);
+            console.error('Error al registrar POI:', err);
+            mostrarToast(`Error al registrar: ${err.message}`, 'error');
         }
     };
 }
