@@ -2,14 +2,12 @@ let db;
 let mapaPrincipal, marcadorTemporal;
 let capaBaches, capaPois;
 
-// Colores del semáforo según IPU
 const coloresSemaforo = {
     'Verde': '#2ecc71',
     'Amarillo': '#f39c12',
     'Rojo': '#e74c3c'
 };
 
-// Colores por categoría de POI
 const coloresPOI = {
     'Salud': '#e74c3c',
     'Educacion': '#3498db',
@@ -18,20 +16,16 @@ const coloresPOI = {
     'Alta_Concurrencia': '#9b59b6'
 };
 
-// Parser de geometría PostGIS (EWKT → [lat, lng])
 function parsearGeometria(geomStr) {
     if (!geomStr) return null;
     const match = geomStr.match(/POINT\(\s*([-\d.]+)\s+([-\d.]+)\s*\)/i);
-    if (match) {
-        return [parseFloat(match[2]), parseFloat(match[1])];
-    }
+    if (match) return [parseFloat(match[2]), parseFloat(match[1])];
     return null;
 }
 
 window.cambiarVista = function(viewId) {
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
     document.getElementById(viewId).classList.add('active');
-    
     setTimeout(() => {
         if (viewId === 'view-reporte-bache' && typeof mapaBache !== 'undefined') mapaBache.invalidateSize();
         if (viewId === 'view-reporte-poi' && typeof mapaPoi !== 'undefined') mapaPoi.invalidateSize();
@@ -47,19 +41,25 @@ window.mostrarToast = function(mensaje, tipo = 'success') {
     setTimeout(() => toast.classList.add('hidden'), 3000);
 };
 
-// Exponer funciones para que los módulos las usen
+// Función global para centrar el mapa en una ubicación desde el perfil
+window.centrarMapaEn = function(lat, lon, zoom = 18) {
+    cambiarVista('view-map');
+    setTimeout(() => {
+        mapaPrincipal.setView([lat, lon], zoom);
+        if (marcadorTemporal) mapaPrincipal.removeLayer(marcadorTemporal);
+        marcadorTemporal = L.marker([lat, lon]).addTo(mapaPrincipal);
+        marcadorTemporal.bindPopup(`Ubicación del reporte`).openPopup();
+    }, 150);
+};
+
 window.agregarBacheAlMapa = function(bache, semaforo) {
     const coords = parsearGeometria(bache.ubicacion);
     if (!coords) return;
     
     const color = coloresSemaforo[semaforo] || '#95a5a6';
     const marker = L.circleMarker(coords, {
-        radius: 10,
-        fillColor: color,
-        color: '#fff',
-        weight: 2,
-        opacity: 1,
-        fillOpacity: 0.8
+        radius: 10, fillColor: color, color: '#fff',
+        weight: 2, opacity: 1, fillOpacity: 0.8
     }).addTo(capaBaches);
     
     marker.bindPopup(`<b>Bache #${bache.id_bache.substring(0, 8)}</b><br>Estado: ${semaforo}<br>Cantidad: ${bache.cantidad_baches}`);
@@ -71,22 +71,14 @@ window.agregarPoiAlMapa = function(poi) {
     
     const color = coloresPOI[poi.categoria] || '#95a5a6';
     const marker = L.circleMarker(coords, {
-        radius: 8,
-        fillColor: color,
-        color: '#fff',
-        weight: 2,
-        opacity: 1,
-        fillOpacity: 0.9
+        radius: 8, fillColor: color, color: '#fff',
+        weight: 2, opacity: 1, fillOpacity: 0.9
     }).addTo(capaPois);
     
-    // Círculo de radio de influencia
-    const radioCircle = L.circle(coords, {
+    L.circle(coords, {
         radius: poi.radio_influencia_m || 200,
-        color: color,
-        fillColor: color,
-        fillOpacity: 0.15,
-        weight: 1,
-        dashArray: '5, 5'
+        color: color, fillColor: color, fillOpacity: 0.15,
+        weight: 1, dashArray: '5, 5'
     }).addTo(capaPois);
     
     marker.bindPopup(`<b>${poi.nombre}</b><br>Categoría: ${poi.categoria}<br>Radio: ${poi.radio_influencia_m}m`);
@@ -94,28 +86,51 @@ window.agregarPoiAlMapa = function(poi) {
 
 async function cargarBachesEnMapa() {
     try {
-        const baches = await db.client
+        // Consulta simple sin join complejo
+        const { data: baches, error } = await db.client
             .from('baches_consolidados')
-            .select('*, ipu_resultados(semaforo)')
-            .eq('estado', 'abierto');
+            .select('*')
+            .limit(100);
         
-        if (baches.data) {
-            baches.data.forEach(b => {
-                const semaforo = b.ipu_resultados?.[0]?.semaforo || 'Verde';
-                agregarBacheAlMapa(b, semaforo);
-            });
+        if (error) {
+            console.error('Error al cargar baches:', error);
+            return;
         }
+        
+        if (!baches || baches.length === 0) {
+            console.log('No hay baches en la BD');
+            return;
+        }
+
+        // Obtener IPU de cada bache por separado
+        for (const bache of baches) {
+            const { data: ipus } = await db.client
+                .from('ipu_resultados')
+                .select('semaforo')
+                .eq('id_bache', bache.id_bache)
+                .limit(1);
+            
+            const semaforo = ipus && ipus.length > 0 ? ipus[0].semaforo : 'Verde';
+            agregarBacheAlMapa(bache, semaforo);
+        }
+        
+        console.log(`Cargados ${baches.length} baches en el mapa`);
     } catch (err) {
-        console.warn('No se pudieron cargar baches:', err);
+        console.error('Error crítico al cargar baches:', err);
     }
 }
 
 async function cargarPoisEnMapa() {
     try {
         const pois = await db.select('pois', { activo: true });
+        if (!pois || pois.length === 0) {
+            console.log('No hay POIs en la BD');
+            return;
+        }
         pois.forEach(p => agregarPoiAlMapa(p));
+        console.log(`Cargados ${pois.length} POIs en el mapa`);
     } catch (err) {
-        console.warn('No se pudieron cargar POIs:', err);
+        console.error('Error crítico al cargar POIs:', err);
     }
 }
 
@@ -130,15 +145,9 @@ async function iniciarApp() {
         db = new DBConnector(config);
 
         let idPseudonimo = localStorage.getItem('id_pseudonimo');
-        let usuarioExiste = false;
-
         if (idPseudonimo) {
             const usuario = await db.select('usuarios_pseudonimos', { id_pseudonimo: idPseudonimo });
-            if (usuario && usuario.length > 0) {
-                usuarioExiste = true;
-                console.log("Usuario verificado en BD:", idPseudonimo);
-            } else {
-                console.warn("ID en localStorage no encontrado en BD. Se limpiará y recreará.");
+            if (!usuario || usuario.length === 0) {
                 localStorage.removeItem('id_pseudonimo');
                 idPseudonimo = null;
             }
@@ -150,24 +159,23 @@ async function iniciarApp() {
             idPseudonimo = `user_${hash}`;
             localStorage.setItem('id_pseudonimo', idPseudonimo);
             
-            const dispositivoHashSeguro = btoa(fingerprint + Date.now()).substring(0, 64);
-            
             await db.insert('usuarios_pseudonimos', {
                 id_pseudonimo: idPseudonimo,
-                dispositivo_hash: dispositivoHashSeguro,
+                dispositivo_hash: btoa(fingerprint + Date.now()).substring(0, 64),
                 fecha_creacion: new Date().toISOString(),
                 nivel: 1,
                 puntos_totales: 0,
                 ultima_actividad: new Date().toISOString()
             });
-            console.log("Usuario creado exitosamente en BD:", idPseudonimo);
         }
 
         initMapaPrincipal();
-        await cargarBachesEnMapa();
-        await cargarPoisEnMapa();
         await initReporteBache(config);
         await initReportePOI(config);
+        
+        // Cargar datos después de inicializar mapas
+        await cargarBachesEnMapa();
+        await cargarPoisEnMapa();
 
         document.getElementById('btn-reportar-bache').onclick = () => cambiarVista('view-reporte-bache');
         document.getElementById('btn-registrar-poi').onclick = () => cambiarVista('view-reporte-poi');
@@ -179,31 +187,11 @@ async function iniciarApp() {
         document.getElementById('btn-cancelar-poi').onclick = () => cambiarVista('view-map');
         document.getElementById('btn-volver-mapa').onclick = () => cambiarVista('view-map');
         
-        console.log("Aplicación iniciada y botones vinculados correctamente.");
+        console.log("Aplicación iniciada correctamente.");
     } catch (err) {
         console.error("Error crítico al iniciar la app:", err);
         mostrarToast("Error al cargar. Revisa la consola (F12).", "error");
     }
-}
-function agregarLeyendaMapa() {
-    const leyenda = L.control({ position: 'bottomright' });
-    leyenda.onAdd = function() {
-        const div = L.DomUtil.create('div', 'leyenda-mapa');
-        div.innerHTML = `
-            <div><b>Baches</b></div>
-            <div><span class="leyenda-color" style="background:#e74c3c"></span> Rojo (Crítico)</div>
-            <div><span class="leyenda-color" style="background:#f39c12"></span> Amarillo (Moderado)</div>
-            <div><span class="leyenda-color" style="background:#2ecc71"></span> Verde (Estable)</div>
-            <div style="margin-top:6px"><b>POIs</b></div>
-            <div><span class="leyenda-color" style="background:#e74c3c"></span> Salud</div>
-            <div><span class="leyenda-color" style="background:#3498db"></span> Educación</div>
-            <div><span class="leyenda-color" style="background:#f39c12"></span> Emergencia</div>
-            <div><span class="leyenda-color" style="background:#2ecc71"></span> Abasto</div>
-            <div><span class="leyenda-color" style="background:#9b59b6"></span> Alta Concurrencia</div>
-        `;
-        return div;
-    };
-    leyenda.addTo(mapaPrincipal);
 }
 
 function initMapaPrincipal() {
@@ -212,12 +200,34 @@ function initMapaPrincipal() {
     
     capaBaches = L.layerGroup().addTo(mapaPrincipal);
     capaPois = L.layerGroup().addTo(mapaPrincipal);
-    agregarLeyendaMapa()
     
     mapaPrincipal.on('click', (e) => {
         if (marcadorTemporal) mapaPrincipal.removeLayer(marcadorTemporal);
         marcadorTemporal = L.marker(e.latlng).addTo(mapaPrincipal);
     });
+    
+    agregarLeyendaMapa();
+}
+
+function agregarLeyendaMapa() {
+    const leyenda = L.control({ position: 'bottomright' });
+    leyenda.onAdd = function() {
+        const div = L.DomUtil.create('div', 'leyenda-mapa');
+        div.innerHTML = `
+            <div><b>Baches</b></div>
+            <div><span class="leyenda-color" style="background:#e74c3c"></span> Rojo</div>
+            <div><span class="leyenda-color" style="background:#f39c12"></span> Amarillo</div>
+            <div><span class="leyenda-color" style="background:#2ecc71"></span> Verde</div>
+            <div style="margin-top:6px"><b>POIs</b></div>
+            <div><span class="leyenda-color" style="background:#e74c3c"></span> Salud</div>
+            <div><span class="leyenda-color" style="background:#3498db"></span> Educación</div>
+            <div><span class="leyenda-color" style="background:#f39c12"></span> Emergencia</div>
+            <div><span class="leyenda-color" style="background:#2ecc71"></span> Abasto</div>
+            <div><span class="leyenda-color" style="background:#9b59b6"></span> Alta Conc.</div>
+        `;
+        return div;
+    };
+    leyenda.addTo(mapaPrincipal);
 }
 
 window.onload = iniciarApp;

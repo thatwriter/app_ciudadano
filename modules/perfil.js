@@ -1,25 +1,8 @@
-// Descripción de cada emblema según los criterios del proyecto
 const descripcionesEmblemas = {
-    "Primer Reporte": {
-        descripcion: "Reporta tu primer bache o POI",
-        criterio: "1 reporte",
-        icono: "🎯"
-    },
-    "Cazador de Baches": {
-        descripcion: "Demuestra compromiso vial con múltiples reportes",
-        criterio: "10+ reportes",
-        icono: "🔍"
-    },
-    "Guardián Vial": {
-        descripcion: "Tus reportes con foto han sido validados por la comunidad",
-        criterio: "5+ reportes validados",
-        icono: "🛡️"
-    },
-    "Topógrafo Urbano": {
-        descripcion: "Mapea puntos de interés críticos para tu comunidad",
-        criterio: "3+ POIs registrados",
-        icono: "🗺️"
-    }
+    "Primer Reporte": { descripcion: "Reporta tu primer bache o POI", criterio: "1 reporte", icono: "🎯" },
+    "Cazador de Baches": { descripcion: "Demuestra compromiso vial con múltiples reportes", criterio: "10+ reportes", icono: "🔍" },
+    "Guardián Vial": { descripcion: "Tus reportes con foto han sido validados", criterio: "5+ validados", icono: "🛡️" },
+    "Topógrafo Urbano": { descripcion: "Mapea puntos de interés críticos", criterio: "3+ POIs", icono: "🗺️" }
 };
 
 async function cargarPerfil() {
@@ -40,9 +23,11 @@ async function cargarPerfil() {
         document.getElementById('user-puntos').textContent = usuario.puntos_totales || 0;
         document.getElementById('user-nivel').textContent = Math.floor((usuario.puntos_totales || 0) / 100) + 1;
 
+        // Obtener reportes del usuario
         const reportes = await db.select('reportes_ciudadanos', { id_pseudonimo: idUsuario });
         document.getElementById('stat-reportes').textContent = reportes.length;
 
+        // Insignias
         const logros = await db.select('logros_gamificacion', { id_pseudonimo: idUsuario });
         const emblemasObtenidos = logros.map(l => l.emblema);
         const grid = document.getElementById('emblemas-grid');
@@ -51,7 +36,6 @@ async function cargarPerfil() {
         Object.keys(descripcionesEmblemas).forEach(nombreEmblema => {
             const info = descripcionesEmblemas[nombreEmblema];
             const obtenido = emblemasObtenidos.includes(nombreEmblema);
-            
             const div = document.createElement('div');
             div.className = `emblema ${obtenido ? 'obtenido' : ''}`;
             div.innerHTML = `
@@ -63,7 +47,11 @@ async function cargarPerfil() {
             grid.appendChild(div);
         });
 
+        // Baches reportados por el usuario
         await cargarBachesReportados(reportes);
+        
+        // POIs registrados (últimos 10 globales, ya que la tabla no tiene id_pseudonimo)
+        await cargarPoisPerfil();
     } catch (err) {
         console.error('Error al cargar perfil:', err);
         document.getElementById('user-id').textContent = 'Error al cargar';
@@ -83,14 +71,31 @@ async function cargarBachesReportados(reportes) {
         const div = document.createElement('div');
         div.className = 'bache-item';
 
+        const coords = parsearGeometria(reporte.ubicacion);
         const votos = await db.select('votos_cantidad_baches', { id_reporte: reporte.id_reporte });
         let fechaEstimada = 'Pendiente de evaluación';
         let semaforo = 'pendiente';
+        let lat = null, lon = null;
+
+        if (coords) {
+            lat = coords[0];
+            lon = coords[1];
+        }
 
         if (votos.length > 0) {
             const idBache = votos[0].id_bache;
-            const ipuResult = (await db.select('ipu_resultados', { id_bache: idBache }))[0];
+            const { data: bacheData } = await db.client
+                .from('baches_consolidados')
+                .select('ubicacion')
+                .eq('id_bache', idBache)
+                .single();
             
+            if (bacheData) {
+                const coordsBache = parsearGeometria(bacheData.ubicacion);
+                if (coordsBache) { lat = coordsBache[0]; lon = coordsBache[1]; }
+            }
+            
+            const ipuResult = (await db.select('ipu_resultados', { id_bache: idBache }))[0];
             if (ipuResult) {
                 semaforo = ipuResult.semaforo.toLowerCase();
                 if (semaforo === 'rojo') fechaEstimada = '1-3 días';
@@ -98,6 +103,10 @@ async function cargarBachesReportados(reportes) {
                 else if (semaforo === 'verde') fechaEstimada = '30+ días';
             }
         }
+
+        const btnVerMapa = (lat && lon) 
+            ? `<button class="btn-ver-mapa" data-lat="${lat}" data-lon="${lon}">🗺️ Ver en mapa</button>`
+            : '';
 
         div.innerHTML = `
             <div class="bache-info">
@@ -107,9 +116,70 @@ async function cargarBachesReportados(reportes) {
             <div class="bache-estado">
                 <span class="semaforo ${semaforo}">${semaforo.toUpperCase()}</span>
                 <span class="fecha-estimada">Estimado: ${fechaEstimada}</span>
+                ${btnVerMapa}
             </div>
         `;
         contenedor.appendChild(div);
+    }
+
+    // Asignar eventos a los botones "Ver en mapa"
+    contenedor.querySelectorAll('.btn-ver-mapa').forEach(btn => {
+        btn.onclick = () => {
+            const lat = parseFloat(btn.dataset.lat);
+            const lon = parseFloat(btn.dataset.lon);
+            centrarMapaEn(lat, lon);
+        };
+    });
+}
+
+async function cargarPoisPerfil() {
+    const contenedor = document.getElementById('pois-registrados');
+    contenedor.innerHTML = '';
+
+    try {
+        // Como la tabla pois no tiene id_pseudonimo, mostramos los últimos POIs globales
+        const { data: pois, error } = await db.client
+            .from('pois')
+            .select('*')
+            .eq('activo', true)
+            .order('fecha_registro', { ascending: false })
+            .limit(10);
+        
+        if (error) throw error;
+
+        if (!pois || pois.length === 0) {
+            contenedor.innerHTML = '<p class="no-data">Aún no hay POIs registrados</p>';
+            return;
+        }
+
+        pois.forEach(poi => {
+            const coords = parsearGeometria(poi.ubicacion);
+            if (!coords) return;
+            
+            const div = document.createElement('div');
+            div.className = 'poi-item';
+            div.innerHTML = `
+                <div class="poi-info">
+                    <span class="poi-nombre">${poi.nombre}</span>
+                    <span class="poi-categoria">${poi.categoria}</span>
+                    <span class="poi-radio">Radio: ${poi.radio_influencia_m}m</span>
+                </div>
+                <button class="btn-ver-mapa" data-lat="${coords[0]}" data-lon="${coords[1]}">🗺️ Ver</button>
+            `;
+            contenedor.appendChild(div);
+        });
+
+        // Asignar eventos
+        contenedor.querySelectorAll('.btn-ver-mapa').forEach(btn => {
+            btn.onclick = () => {
+                const lat = parseFloat(btn.dataset.lat);
+                const lon = parseFloat(btn.dataset.lon);
+                centrarMapaEn(lat, lon, 17);
+            };
+        });
+    } catch (err) {
+        console.error('Error al cargar POIs del perfil:', err);
+        contenedor.innerHTML = '<p class="no-data">Error al cargar POIs</p>';
     }
 }
 
@@ -126,10 +196,8 @@ async function verificarEmblemas(idUsuario) {
 
     for (const emblema of nuevosEmblemas) {
         await db.insert('logros_gamificacion', {
-            id_pseudonimo: idUsuario,
-            emblema: emblema,
-            puntos_otorgados: 50,
-            fecha_otorgamiento: new Date().toISOString()
+            id_pseudonimo: idUsuario, emblema: emblema,
+            puntos_otorgados: 50, fecha_otorgamiento: new Date().toISOString()
         });
     }
 
