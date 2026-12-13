@@ -1,6 +1,6 @@
 {
-  "supabase_url": "https://tu-proyecto.supabase.co",
-  "supabase_anon_key": "tu_clave_anon_publica",
+  "supabase_url": "https://uvbygfspbqzstumvinab.supabase.co",
+  "supabase_anon_key": "sb_publishable_FvzUpKQgufJWC-2YMcPWpw_gXc7m2ss",
   "ciudad": "Naucalpan",
   "mapa": {
     "zoom_inicial": 14,
