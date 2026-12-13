@@ -121,7 +121,7 @@ async function cargarBachesReportados(reportes) {
 }
 
 async function cargarPoisPerfil() {
-    const contenedor = document.getElementById('pois-registrados');
+    const contenedor = document.getElementById('pdis-registrados');
     if (!contenedor) return;
     contenedor.innerHTML = '<p class="no-data">Cargando...</p>';
 
