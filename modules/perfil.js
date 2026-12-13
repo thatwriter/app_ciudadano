@@ -13,7 +13,7 @@ async function cargarPerfil() {
     }
 
     try {
-        console.log("Cargando perfil del usuario:", idUsuario);
+        console.log("=== INICIO CARGA PERFIL ===");
         
         const usuario = (await db.select('usuarios_pseudonimos', { id_pseudonimo: idUsuario }))[0];
         if (!usuario) {
@@ -27,8 +27,9 @@ async function cargarPerfil() {
 
         const reportes = await db.select('reportes_ciudadanos', { id_pseudonimo: idUsuario });
         document.getElementById('stat-reportes').textContent = reportes.length;
-        console.log("Reportes cargados:", reportes.length);
+        console.log("Reportes:", reportes.length);
 
+        // Insignias
         const logros = await db.select('logros_gamificacion', { id_pseudonimo: idUsuario });
         const emblemasObtenidos = logros.map(l => l.emblema);
         const grid = document.getElementById('emblemas-grid');
@@ -48,8 +49,13 @@ async function cargarPerfil() {
             grid.appendChild(div);
         });
 
+        // Baches
         await cargarBachesReportados(reportes);
+        
+        // POIs
         await cargarPoisPerfil();
+        
+        console.log("=== FIN CARGA PERFIL ===");
     } catch (err) {
         console.error('Error al cargar perfil:', err);
         document.getElementById('user-id').textContent = 'Error al cargar';
@@ -59,57 +65,55 @@ async function cargarPerfil() {
 async function cargarBachesReportados(reportes) {
     const contenedor = document.getElementById('baches-reportados');
     if (!contenedor) {
-        console.error('Contenedor #baches-reportados no encontrado en el HTML');
+        console.error('❌ Contenedor #baches-reportados NO existe');
         return;
     }
     
     contenedor.innerHTML = '';
+    console.log("Procesando baches:", reportes.length);
 
     if (reportes.length === 0) {
         contenedor.innerHTML = '<p class="no-data">Aún no has reportado baches</p>';
         return;
     }
 
-    console.log("Procesando", reportes.length, "reportes de baches");
-
     for (const reporte of reportes.slice(0, 10)) {
         const div = document.createElement('div');
         div.className = 'bache-item';
 
-        const coords = parsearGeometria(reporte.ubicacion);
-        console.log("Coordenadas del reporte:", coords, "de", reporte.ubicacion);
+        // Obtener coordenadas del reporte
+        const coordsReporte = window.parsearGeometria(reporte.ubicacion);
+        console.log("Reporte", reporte.id_reporte, "coords:", coordsReporte, "raw:", reporte.ubicacion);
         
-        const votos = await db.select('votos_cantidad_baches', { id_reporte: reporte.id_reporte });
+        let lat = coordsReporte ? coordsReporte[0] : null;
+        let lon = coordsReporte ? coordsReporte[1] : null;
+        
         let fechaEstimada = 'Pendiente de evaluación';
         let semaforo = 'pendiente';
-        let lat = null, lon = null;
 
-        if (coords) {
-            lat = coords[0];
-            lon = coords[1];
-        }
-
+        // Buscar bache consolidado asociado
+        const votos = await db.select('votos_cantidad_baches', { id_reporte: reporte.id_reporte });
+        
         if (votos.length > 0) {
             const idBache = votos[0].id_bache;
-            const { data: bacheData, error } = await db.client
+            
+            // Obtener ubicación del bache consolidado
+            const { data: bacheData } = await db.client
                 .from('baches_consolidados')
                 .select('ubicacion')
                 .eq('id_bache', idBache)
                 .single();
             
-            if (error) {
-                console.error('Error al obtener bache consolidado:', error);
-            }
-            
-            if (bacheData) {
-                const coordsBache = parsearGeometria(bacheData.ubicacion);
-                console.log("Coordenadas del bache consolidado:", coordsBache);
-                if (coordsBache) { 
-                    lat = coordsBache[0]; 
-                    lon = coordsBache[1]; 
+            if (bacheData && bacheData.ubicacion) {
+                const coordsBache = window.parsearGeometria(bacheData.ubicacion);
+                console.log("Bache consolidado coords:", coordsBache);
+                if (coordsBache) {
+                    lat = coordsBache[0];
+                    lon = coordsBache[1];
                 }
             }
             
+            // Obtener semáforo
             const ipuResult = (await db.select('ipu_resultados', { id_bache: idBache }))[0];
             if (ipuResult) {
                 semaforo = ipuResult.semaforo.toLowerCase();
@@ -119,9 +123,9 @@ async function cargarBachesReportados(reportes) {
             }
         }
 
-        // Siempre crear el botón si hay coordenadas
-        const btnVerMapa = (lat && lon) 
-            ? `<button class="btn-ver-mapa" data-lat="${lat}" data-lon="${lon}">🗺️ Ver en mapa</button>`
+        // Siempre crear botón si hay coordenadas
+        const btnHtml = (lat !== null && lon !== null) 
+            ? `<button class="btn-ver-mapa" data-lat="${lat}" data-lon="${lon}">🗺️ Ver</button>`
             : '<span class="no-coords">Sin ubicación</span>';
 
         div.innerHTML = `
@@ -131,20 +135,20 @@ async function cargarBachesReportados(reportes) {
             </div>
             <div class="bache-estado">
                 <span class="semaforo ${semaforo}">${semaforo.toUpperCase()}</span>
-                <span class="fecha-estimada">Estimado: ${fechaEstimada}</span>
-                ${btnVerMapa}
+                <span class="fecha-estimada">${fechaEstimada}</span>
+                ${btnHtml}
             </div>
         `;
         contenedor.appendChild(div);
     }
 
-    // Asignar eventos a los botones "Ver en mapa"
+    // Asignar eventos
     contenedor.querySelectorAll('.btn-ver-mapa').forEach(btn => {
         btn.onclick = () => {
             const lat = parseFloat(btn.dataset.lat);
             const lon = parseFloat(btn.dataset.lon);
-            console.log("Centrando mapa en:", lat, lon);
-            centrarMapaEn(lat, lon);
+            console.log("Ver en mapa:", lat, lon);
+            window.centrarMapaEn(lat, lon);
         };
     });
 }
@@ -152,12 +156,12 @@ async function cargarBachesReportados(reportes) {
 async function cargarPoisPerfil() {
     const contenedor = document.getElementById('pois-registrados');
     if (!contenedor) {
-        console.error('Contenedor #pois-registrados no encontrado en el HTML');
+        console.error('❌ Contenedor #pois-registrados NO existe');
         return;
     }
     
-    contenedor.innerHTML = '<p class="no-data">Cargando POIs...</p>';
-    console.log("Iniciando carga de POIs");
+    contenedor.innerHTML = '<p class="no-data">Cargando...</p>';
+    console.log("=== INICIO CARGA POIS PERFIL ===");
 
     try {
         const { data: pois, error } = await db.client
@@ -167,13 +171,13 @@ async function cargarPoisPerfil() {
             .order('fecha_registro', { ascending: false })
             .limit(10);
         
+        console.log("POIs raw:", pois);
+        
         if (error) {
-            console.error('Error en consulta de POIs:', error);
+            console.error('Error consulta POIs:', error);
             contenedor.innerHTML = `<p class="no-data">Error: ${error.message}</p>`;
             return;
         }
-
-        console.log("POIs obtenidos de la BD:", pois);
 
         if (!pois || pois.length === 0) {
             contenedor.innerHTML = '<p class="no-data">Aún no hay POIs registrados</p>';
@@ -181,15 +185,15 @@ async function cargarPoisPerfil() {
         }
 
         contenedor.innerHTML = '';
-        console.log("Procesando", pois.length, "POIs");
+        console.log("POIs a renderizar:", pois.length);
 
-        pois.forEach(poi => {
-            console.log("POI:", poi.nombre, "Ubicación:", poi.ubicacion);
-            const coords = parsearGeometria(poi.ubicacion);
-            console.log("Coordenadas parseadas:", coords);
+        pois.forEach((poi, index) => {
+            console.log(`POI ${index}:`, poi.nombre, "ubicacion:", poi.ubicacion);
+            const coords = window.parsearGeometria(poi.ubicacion);
+            console.log(`POI ${index} coords parseadas:`, coords);
             
             if (!coords) {
-                console.warn("No se pudieron parsear las coordenadas del POI:", poi.ubicacion);
+                console.warn("No se pudieron parsear coords del POI:", poi.ubicacion);
                 return;
             }
             
@@ -211,15 +215,15 @@ async function cargarPoisPerfil() {
             btn.onclick = () => {
                 const lat = parseFloat(btn.dataset.lat);
                 const lon = parseFloat(btn.dataset.lon);
-                console.log("Centrando mapa en POI:", lat, lon);
-                centrarMapaEn(lat, lon, 17);
+                console.log("Ver POI en mapa:", lat, lon);
+                window.centrarMapaEn(lat, lon, 17);
             };
         });
         
-        console.log("POIs cargados exitosamente en el perfil");
+        console.log("=== FIN CARGA POIS PERFIL ===");
     } catch (err) {
-        console.error('Error al cargar POIs del perfil:', err);
-        contenedor.innerHTML = `<p class="no-data">Error al cargar POIs: ${err.message}</p>`;
+        console.error('Error al cargar POIs:', err);
+        contenedor.innerHTML = `<p class="no-data">Error: ${err.message}</p>`;
     }
 }
 

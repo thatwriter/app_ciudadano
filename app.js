@@ -16,48 +16,31 @@ const coloresPOI = {
     'Alta_Concurrencia': '#9b59b6'
 };
 
-function parsearGeometria(geomStr) {
-    if (!geomStr) {
-        console.warn("parsearGeometria: geomStr es null o undefined");
-        return null;
-    }
-    
-    console.log("parsearGeometria input:", geomStr);
+window.parsearGeometria = function(geomStr) {
+    if (!geomStr) return null;
     
     // Formato EWKT: SRID=4326;POINT(lon lat)
     let match = geomStr.match(/SRID=\d+;POINT\(\s*([-\d.]+)\s+([-\d.]+)\s*\)/i);
     if (match) {
-        const lon = parseFloat(match[1]);
-        const lat = parseFloat(match[2]);
-        console.log("Parseado EWKT:", [lat, lon]);
-        return [lat, lon];
+        return [parseFloat(match[2]), parseFloat(match[1])];
     }
     
     // Formato WKT simple: POINT(lon lat)
     match = geomStr.match(/POINT\(\s*([-\d.]+)\s+([-\d.]+)\s*\)/i);
     if (match) {
-        const lon = parseFloat(match[1]);
-        const lat = parseFloat(match[2]);
-        console.log("Parseado WKT:", [lat, lon]);
-        return [lat, lon];
+        return [parseFloat(match[2]), parseFloat(match[1])];
     }
     
-    // Formato JSON de PostGIS: {"type":"Point","coordinates":[lon,lat]}
+    // Formato JSON de PostGIS
     try {
         const json = JSON.parse(geomStr);
         if (json.type === 'Point' && json.coordinates && json.coordinates.length >= 2) {
-            const lon = json.coordinates[0];
-            const lat = json.coordinates[1];
-            console.log("Parseado JSON:", [lat, lon]);
-            return [lat, lon];
+            return [json.coordinates[1], json.coordinates[0]];
         }
-    } catch (e) {
-        // No es JSON, continuar
-    }
+    } catch (e) {}
     
-    console.error("No se pudo parsear la geometría:", geomStr);
     return null;
-}
+};
 
 window.cambiarVista = function(viewId) {
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
