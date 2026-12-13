@@ -1,12 +1,10 @@
 let db;
 let mapaPrincipal, marcadorTemporal;
 
-// Funciones globales para que los módulos puedan usarlas
 window.cambiarVista = function(viewId) {
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
     document.getElementById(viewId).classList.add('active');
     
-    // Forzar redibujado de mapas Leaflet al cambiar de vista
     setTimeout(() => {
         if (viewId === 'view-reporte-bache' && typeof mapaBache !== 'undefined') mapaBache.invalidateSize();
         if (viewId === 'view-reporte-poi' && typeof mapaPoi !== 'undefined') mapaPoi.invalidateSize();
@@ -33,6 +31,22 @@ async function iniciarApp() {
         db = new DBConnector(config);
 
         let idPseudonimo = localStorage.getItem('id_pseudonimo');
+        let usuarioExiste = false;
+
+        // 1. VERIFICAR SI EL USUARIO REALMENTE EXISTE EN LA BASE DE DATOS
+        if (idPseudonimo) {
+            const usuario = await db.select('usuarios_pseudonimos', { id_pseudonimo: idPseudonimo });
+            if (usuario && usuario.length > 0) {
+                usuarioExiste = true;
+                console.log("Usuario verificado en BD:", idPseudonimo);
+            } else {
+                console.warn("ID en localStorage no encontrado en BD. Se limpiará y recreará.");
+                localStorage.removeItem('id_pseudonimo');
+                idPseudonimo = null;
+            }
+        }
+
+        // 2. CREAR USUARIO SI NO EXISTE O FALLÓ ANTERIORMENTE
         if (!idPseudonimo) {
             const fingerprint = navigator.userAgent + screen.width + screen.height;
             const hash = btoa(fingerprint).substring(0, 16);
@@ -47,14 +61,13 @@ async function iniciarApp() {
                 puntos_totales: 0,
                 ultima_actividad: new Date().toISOString()
             });
-            console.log("Usuario creado:", idPseudonimo);
+            console.log("Usuario creado exitosamente en BD:", idPseudonimo);
         }
 
         initMapaPrincipal();
         await initReporteBache(config);
         await initReportePOI(config);
 
-        // Asignación de eventos a los botones
         document.getElementById('btn-reportar-bache').onclick = () => cambiarVista('view-reporte-bache');
         document.getElementById('btn-registrar-poi').onclick = () => cambiarVista('view-reporte-poi');
         document.getElementById('btn-mi-perfil').onclick = () => {
