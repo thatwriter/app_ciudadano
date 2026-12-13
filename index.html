@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Intelibache Ciudadano</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div id="app">
+        <header id="main-header">
+            <span id="connection-status" class="status-dot green"></span>
+            <h1>Intelibache</h1>
+        </header>
+
+        <main id="view-map" class="view active">
+            <div id="map"></div>
+            <div class="action-buttons">
+                <button id="btn-reportar-bache" class="btn btn-red">📍 Reportar Bache</button>
+                <button id="btn-registrar-poi" class="btn btn-blue">🏪 Registrar POI</button>
+                <button id="btn-mi-perfil" class="btn btn-green">🏆 Mi Perfil</button>
+            </div>
+        </main>
+
+        <main id="view-reporte-bache" class="view">
+            <h2>Reportar Bache</h2>
+            <div id="map-bache" class="mini-map"></div>
+            <button id="btn-usar-ubicacion-bache" class="btn btn-secondary">Usar mi ubicación</button>
+            <form id="form-bache">
+                <label>Cantidad de baches:</label>
+                <select id="cantidad-baches">
+                    <option value="1">1</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                    <option value="5">5</option>
+                    <option value="10">10+</option>
+                </select>
+                <label class="checkbox-label">
+                    <input type="checkbox" id="check-foto"> Agregar foto (5 pts extra)
+                </label>
+                <input type="file" id="input-foto" accept="image/jpeg, image/png, image/webp" hidden>
+                <button type="submit" class="btn btn-red">Enviar Reporte</button>
+            </form>
+            <button id="btn-cancelar-bache" class="btn btn-secondary">Cancelar</button>
+        </main>
+
+        <main id="view-reporte-poi" class="view">
+            <h2>Registrar POI</h2>
+            <div id="map-poi" class="mini-map"></div>
+            <button id="btn-usar-ubicacion-poi" class="btn btn-secondary">Usar mi ubicación</button>
+            <form id="form-poi">
+                <input type="text" id="poi-nombre" placeholder="Nombre del lugar" maxlength="100" required>
+                <select id="poi-categoria" required>
+                    <option value="">Selecciona categoría</option>
+                    <option value="Salud">Salud</option>
+                    <option value="Educacion">Educación</option>
+                    <option value="Emergencia">Emergencia</option>
+                    <option value="Abasto">Abasto</option>
+                    <option value="Alta_Concurrencia">Alta Concurrencia</option>
+                </select>
+                <input type="text" id="poi-subcategoria" placeholder="Subcategoría (opcional)">
+                <label>Radio de influencia (m): <span id="radio-val">200</span></label>
+                <input type="range" id="poi-radio" min="50" max="1000" value="200" step="50">
+                <button type="submit" class="btn btn-blue">Registrar POI</button>
+            </form>
+            <button id="btn-cancelar-poi" class="btn btn-secondary">Cancelar</button>
+        </main>
+
+        <main id="view-perfil" class="view">
+            <h2>Mi Perfil</h2>
+            <div id="perfil-header">
+                <h3 id="user-id">Cargando...</h3>
+                <p>Puntos: <span id="user-puntos">0</span> | Nivel: <span id="user-nivel">1</span></p>
+            </div>
+            <div id="emblemas-grid" class="grid-emblemas"></div>
+            <div id="estadisticas">
+                <p>Reportes totales: <span id="stat-reportes">0</span></p>
+                <p>POIs registrados: <span id="stat-pois">0</span></p>
+            </div>
+            <button id="btn-volver-mapa" class="btn btn-green">Volver al Mapa</button>
+        </main>
+    </div>
+
+    <div id="toast" class="toast hidden"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.json" type="application/json" id="config-data"></script>
+    <script src="modules/db_connector.js"></script>
+    <script src="modules/reporte_bache.js"></script>
+    <script src="modules/reporte_poi.js"></script>
+    <script src="modules/perfil.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
