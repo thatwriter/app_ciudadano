@@ -245,86 +245,86 @@ async function cargarPoisEnMapa() {
 
 async function iniciarApp() {
     try {
-        console.log("Iniciando aplicación...");
+        console.log("=== INICIO DE APLICACIÓN ===");
         
         if (typeof config === 'undefined' || typeof supabase === 'undefined') {
-            throw new Error("Falta config.js o la librería de Supabase no cargó.");
+            throw new Error("Falta config.js o Supabase.");
         }
 
         db = new DBConnector(config);
 
-        let idPseudonimo = localStorage.getItem('id_pseudonimo');
-        console.log("ID en localStorage:", idPseudonimo);
+        // 1. Generar UUID verdaderamente aleatorio para el dispositivo
+        let idDispositivo = localStorage.getItem('intelibache_device_id');
+        console.log("ID dispositivo en localStorage:", idDispositivo);
+        
+        if (!idDispositivo) {
+            // Generar nuevo UUID aleatorio (no basado en fingerprint)
+            idDispositivo = generarUUID();
+            localStorage.setItem('intelibache_device_id', idDispositivo);
+            console.log("✓ Nuevo UUID generado:", idDispositivo);
+        } else {
+            console.log("✓ UUID existente recuperado:", idDispositivo);
+        }
 
+        // 2. Verificar si el pseudónimo existe en la BD
+        let idPseudonimo = localStorage.getItem('id_pseudonimo');
+        console.log("ID pseudónimo en localStorage:", idPseudonimo);
+        
         if (idPseudonimo) {
-            console.log("Verificando si el usuario existe en la BD...");
-            try {
-                const usuario = await db.select('usuarios_pseudonimos', { id_pseudonimo: idPseudonimo });
-                console.log("Resultado de la consulta:", usuario);
-                
-                if (usuario && usuario.length > 0) {
-                    console.log("✓ Usuario verificado en BD:", idPseudonimo);
-                } else {
-                    console.warn("✗ ID en localStorage no encontrado en BD. Se limpiará y recreará.");
-                    localStorage.removeItem('id_pseudonimo');
-                    idPseudonimo = null;
-                }
-            } catch (err) {
-                console.error("Error al verificar usuario:", err);
-                // Si falla la verificación, asumimos que no existe y lo recreamos
+            const usuario = await db.select('usuarios_pseudonimos', { id_pseudonimo: idPseudonimo });
+            if (usuario && usuario.length > 0) {
+                console.log("✓ Usuario verificado en BD:", idPseudonimo);
+            } else {
+                console.warn("✗ Usuario no encontrado en BD. Se limpiará localStorage.");
                 localStorage.removeItem('id_pseudonimo');
+                localStorage.removeItem('intelibache_device_id');
                 idPseudonimo = null;
+                idDispositivo = null;
             }
         }
 
+        // 3. Crear nuevo usuario si no existe
         if (!idPseudonimo) {
-            console.log("Creando nuevo usuario...");
-            const fingerprint = navigator.userAgent + screen.width + screen.height;
-            const hash = btoa(fingerprint).substring(0, 16);
-            idPseudonimo = `user_${hash}`;
+            // Regenerar UUID si fue limpiado
+            if (!idDispositivo) {
+                idDispositivo = generarUUID();
+                localStorage.setItem('intelibache_device_id', idDispositivo);
+            }
+            
+            idPseudonimo = `user_${idDispositivo.substring(0, 8)}`;
             localStorage.setItem('id_pseudonimo', idPseudonimo);
             
-            try {
-                await db.insert('usuarios_pseudonimos', {
-                    id_pseudonimo: idPseudonimo,
-                    dispositivo_hash: btoa(fingerprint + Date.now()).substring(0, 64),
-                    fecha_creacion: new Date().toISOString(),
-                    nivel: 1,
-                    puntos_totales: 0,
-                    ultima_actividad: new Date().toISOString()
-                });
-                console.log("✓ Usuario creado exitosamente en BD:", idPseudonimo);
-            } catch (err) {
-                console.error("Error al crear usuario:", err);
-                if (err.code === '23505') { // Código de violación de unicidad
-                    console.warn("El usuario ya existe. Continuando...");
-                } else {
-                    throw err;
-                }
-            }
+            console.log("Creando nuevo usuario en BD:", idPseudonimo);
+            
+            await db.insert('usuarios_pseudonimos', {
+                id_pseudonimo: idPseudonimo,
+                dispositivo_hash: idDispositivo,
+                fecha_creacion: new Date().toISOString(),
+                nivel: 1,
+                puntos_totales: 0,
+                ultima_actividad: new Date().toISOString()
+            });
+            
+            console.log("✓ Usuario creado exitosamente:", idPseudonimo);
         }
 
         initMapaPrincipal();
         await initReporteBache(config);
         await initReportePOI(config);
-        
         await cargarBachesEnMapa();
         await cargarPoisEnMapa();
 
         document.getElementById('btn-reportar-bache').onclick = () => cambiarVista('view-reporte-bache');
         document.getElementById('btn-registrar-poi').onclick = () => cambiarVista('view-reporte-poi');
-        document.getElementById('btn-mi-perfil').onclick = () => {
-            cargarPerfil();
-            cambiarVista('view-perfil');
-        };
+        document.getElementById('btn-mi-perfil').onclick = () => { cargarPerfil(); cambiarVista('view-perfil'); };
         document.getElementById('btn-cancelar-bache').onclick = () => cambiarVista('view-map');
         document.getElementById('btn-cancelar-poi').onclick = () => cambiarVista('view-map');
         document.getElementById('btn-volver-mapa').onclick = () => cambiarVista('view-map');
         
-        console.log("✓ Aplicación iniciada correctamente.");
+        console.log("=== APLICACIÓN INICIADA CORRECTAMENTE ===");
     } catch (err) {
-        console.error("Error crítico al iniciar la app:", err);
-        mostrarToast("Error al cargar. Revisa la consola (F12).", "error");
+        console.error("Error crítico:", err);
+        mostrarToast("Error al cargar.", "error");
     }
 }
 
