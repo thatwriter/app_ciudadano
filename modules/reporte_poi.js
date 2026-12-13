@@ -47,7 +47,7 @@ async function initReportePOI(config) {
                 id_pseudonimo: idUsuario // Agregar el ID del usuario
             });
 
-            console.log("=== REPORTE POI: POI creado ===", poi);
+            console.log("=== REPORTE POI: PDI creado ===", poi);
 
             const usuario = (await db.select('usuarios_pseudonimos', { id_pseudonimo: idUsuario }))[0];
             await db.update('usuarios_pseudonimos', { id_pseudonimo: idUsuario }, {
@@ -61,12 +61,12 @@ async function initReportePOI(config) {
                 agregarPoiAlMapa(poi);
             }
             
-            mostrarToast('¡POI registrado! Ganaste 15 puntos');
+            mostrarToast('¡PDI registrado! Ganaste 15 puntos');
             cambiarVista('view-map');
             document.getElementById('form-poi').reset();
             if (marcadorPoi) mapaPoi.removeLayer(marcadorPoi);
         } catch (err) {
-            console.error('Error al registrar POI:', err);
+            console.error('Error al registrar PDI:', err);
             mostrarToast(`Error al registrar: ${err.message}`, 'error');
         }
     };
