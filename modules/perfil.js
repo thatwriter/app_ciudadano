@@ -7,6 +7,8 @@ const descripcionesEmblemas = {
 
 async function cargarPerfil() {
     const idUsuario = localStorage.getItem('id_pseudonimo');
+    console.log("=== PERFIL: ID de usuario ===", idUsuario);
+    
     if (!idUsuario) {
         document.getElementById('user-id').textContent = 'No identificado';
         return;
@@ -23,8 +25,11 @@ async function cargarPerfil() {
         document.getElementById('user-puntos').textContent = usuario.puntos_totales || 0;
         document.getElementById('user-nivel').textContent = Math.floor((usuario.puntos_totales || 0) / 100) + 1;
 
-        // Filtrado estricto por el pseudónimo del dispositivo actual
+        // FILTRAR SOLO LOS REPORTES DE ESTE DISPOSITIVO
+        console.log("=== PERFIL: Consultando reportes del usuario ===", idUsuario);
         const reportes = await db.select('reportes_ciudadanos', { id_pseudonimo: idUsuario });
+        console.log("=== PERFIL: Reportes encontrados ===", reportes.length, reportes);
+        
         document.getElementById('stat-reportes').textContent = reportes.length;
 
         const logros = await db.select('logros_gamificacion', { id_pseudonimo: idUsuario });
@@ -57,6 +62,8 @@ async function cargarBachesReportados(reportes) {
     const contenedor = document.getElementById('baches-reportados');
     if (!contenedor) return;
     contenedor.innerHTML = '';
+
+    console.log("=== PERFIL: Procesando", reportes.length, "reportes del usuario ===");
 
     if (reportes.length === 0) {
         contenedor.innerHTML = '<p class="no-data">Aún no has reportado baches</p>';
